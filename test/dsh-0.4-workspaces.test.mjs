@@ -64,6 +64,14 @@ function makeWorkspace(id, envId, title) {
       record.title = String(next);
       record.updatedAt = new Date().toISOString();
     },
+    async mutate(fn) {
+      // DSH 0.4 still exposes this package-private channel, but it validates
+      // every updated record as current; writing the legacy `path` field fails
+      // after the table write has already happened. This is the exact failure
+      // from repoint ("still has its version 2 record").
+      Object.assign(record, fn({ ...record }));
+      if ('path' in record) throw new Error(`workspace '${id}' still has its version 2 record`);
+    },
     async attachSession(sessionId) {
       if (!record.sessionIds.includes(sessionId)) {
         const sid = String(sessionId);
@@ -315,6 +323,7 @@ test('DSH 0.4 workspace repoint updates the default environment and preserves ex
     { kind: 'dir', path: expectedRoot },
     { kind: 'dir', path: extra }
   ]);
+  assert.equal('path' in registry.get('wid-a').record, false, 'repoint must not write a legacy path field');
   assert.equal(envUpdates.length, 1, 'directory change uses environments.setResources');
   assert.equal(environments.mainDirectory('env-a'), expectedRoot);
   assert.equal(readHeader(readFileSync(artifactPath(root, expectedRoot, 'session-aaa'))).cwd, expectedRoot);

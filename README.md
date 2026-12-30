@@ -238,7 +238,7 @@ dsh plugin --profile web add "link:C:/path/to/dsh-workspace-mover"
 
 | 插件版本 | 已验证 DeepSeek Harness | Node | 备注 |
 |----------|-------------------------|------|------|
-| 未发布（#23） | `0.4.0-rc.1`（issue 报告）、`0.4.0-rc.2`（真实宿主后端回归） | 24 | Windows 本地真实 storage / workspace / tools runtime：预览、迁移、工具清单、搬家向导通过；Desktop 拖拽界面待验收 |
+| 未发布 | `0.4.0-rc.2`（真实宿主后端回归） | 24 | Windows 本地真实 storage / workspace / tools runtime：预览、迁移、工具清单、搬家向导通过；Desktop 拖拽界面待验收 |
 | 2.4.5 | `0.2.1-rc.5`、`0.2.2-rc.3` 后端自动测试 | 22、24 分别运行 | Desktop 验收通过后台作业拦截和结束后迁移。定时任务拦截由沙盒测试覆盖，Web 界面待验收 |
 | 2.4.4 | `0.2.1-rc.5` Desktop（同一测试环境） | `≥22` | 用户确认 Fork 迁移、删除还原、运行中操作及撤回补测通过；Ubuntu Web 待单独验收 |
 | 2.4.3 | `0.2.1-rc.5` Desktop | `≥22` | 用户确认驻留会话删除、回收站还原、即时显示、继续发送、语言切换及迁移；运行中拒绝删除由自动测试覆盖 |

@@ -239,7 +239,7 @@ Recovery snapshots are separate from primary archives. A reused snapshot retains
 
 | Plugin version | Verified DeepSeek Harness | Node | Notes |
 |----------------|---------------------------|------|-------|
-| Unreleased (#23) | `0.4.0-rc.1` (issue report), `0.4.0-rc.2` (real-host backend regression) | 24 | Windows local real storage / workspace / tools runtime: preview, move, tool listing and workspace repoint pass; Desktop drag UI acceptance pending |
+| Unreleased | `0.4.0-rc.2` (real-host backend regression) | 24 | Windows local real storage / workspace / tools runtime: preview, move, tool listing and workspace repoint pass; Desktop drag UI acceptance pending |
 | 2.4.5 | `0.2.1-rc.5` and `0.2.2-rc.3` backend tests | Tested on 22 and 24, respectively | Desktop confirmed background-job blocking and migration after completion. Sandbox tests cover schedule blocking. Web UI acceptance is pending. |
 | 2.4.4 | `0.2.1-rc.5` Desktop (same test environment) | `≥22` | User accepted Fork migration, deletion/restoration, running-task flows and follow-up undo checks; Ubuntu Web not separately verified |
 | 2.4.3 | `0.2.1-rc.5` Desktop | `≥22` | User accepted resident deletion, recycle restoration, immediate visibility, continued replies, language switching and migration; running deletion refusal covered by automated checks |
@@ -390,4 +390,3 @@ Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## License
 
 MIT
-
