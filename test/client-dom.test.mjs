@@ -283,13 +283,14 @@ const observers = [];
 
 //#region React shim（client.js 只用 createElement / Fragment / useState / useEffect）
 
+let panelHooks;
 const reactShim = {
   Fragment: Symbol('Fragment'),
   createElement(tag, props, ...children) {
     return { $$typeof: 'el', type: tag, props: { ...(props ?? {}), children: children.length > 1 ? children : children[0] } };
   },
-  useState(init) { return [typeof init === 'function' ? init() : init, () => {}]; },
-  useEffect() {},
+  useState(init) { if (panelHooks) return panelHooks.state(init); return [typeof init === 'function' ? init() : init, () => {}]; },
+  useEffect(fn) { panelHooks?.effect(fn); },
 };
 
 //#endregion
@@ -1121,5 +1122,83 @@ test('workspace path reminders check on focus, deduplicate, and stop on unload',
   } finally {
     resetDom();
     Object.assign(window, { addEventListener, removeEventListener });
+  }
+});
+
+test('workspace wizard picks folders, previews, cancels and requires explicit confirmation', async () => {
+  resetDom();
+  const state = [], cleanup = [];
+  let index = 0, first = true, panel, props, selected = null;
+  const row = { workspaceId: 'a', title: 'Project', status: 'missing-dir', path: '/old' };
+  const target = 'E:/新目录/Project B';
+  const calls = [];
+  const context = makeCtx();
+  context.slots = {
+    inject(name, fn) { fn(); },
+    register(slot, component) { props = slot.inject(); panel = component; }
+  };
+  panelHooks = {
+    state(initial) {
+      const key = index++;
+      if (first) state[key] = initial;
+      return [state[key], value => { state[key] = typeof value === 'function' ? value(state[key]) : value; }];
+    },
+    effect(fn) { if (first) cleanup.push(fn()); }
+  };
+  setResponder((endpoint, payload) => {
+    if (endpoint === 'mover.scan') return { ok: true, value: { items: [], ghosts: [] } };
+    if (endpoint === 'mover.ws.audit') return { ok: true, value: { items: [row] } };
+    if (endpoint === 'mover.repoint') {
+      calls.push(payload);
+      if (payload.newPath === '/taken') return { ok: false, error: { message: 'folder already in use' } };
+      return { ok: true, value: payload.dryRun ? { count: 2, from: row.path, to: target } : { movedCount: 2 } };
+    }
+    return { ok: true, value: { items: [] } };
+  });
+  function find(predicate) {
+    index = 0;
+    const tree = panel(props);
+    first = false;
+    function search(node) {
+      if (Array.isArray(node)) return node.map(search).find(Boolean);
+      if (!node?.props) return;
+      return predicate(node) ? node : search(node.props.children);
+    }
+    return search(tree);
+  }
+  const button = label => find(node => node.type === 'button' && node.props.children === label);
+  const input = () => find(node => node.type === 'input' && node.props.placeholder?.includes('新路径'));
+  try {
+    globalThis.__DSH_DIRECTORY_PICKER__ = { async pick() { return selected; } };
+    mod.apply(context);
+    find(() => false);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await button('搬家').props.onClick();
+    assert.equal(calls.length, 0);
+    selected = target;
+    await button('搬家').props.onClick();
+    assert.equal(calls[0].dryRun, true);
+    assert.equal(input().props.value, target);
+    await button('取消').props.onClick();
+    assert.equal(calls.length, 1);
+    selected = '/taken';
+    await button('选择文件夹').props.onClick();
+    assert.equal(calls.length, 1);
+    await button('搬家').props.onClick();
+    assert.match(find(node => node.props.role === 'status').props.children, /folder already in use/);
+    delete globalThis.__DSH_DIRECTORY_PICKER__;
+    input().props.onChange({ target: { value: target } });
+    await button('搬家').props.onClick();
+    input().props.onChange({ target: { value: '/changed' } });
+    assert.equal(button('确认搬家'), undefined);
+    input().props.onChange({ target: { value: target } });
+    await button('搬家').props.onClick();
+    await button('确认搬家').props.onClick();
+    assert.deepEqual(calls.filter(call => !call.dryRun), [{ workspaceId: 'a', fromPath: '/old', newPath: target }]);
+  } finally {
+    delete globalThis.__DSH_DIRECTORY_PICKER__;
+    panelHooks = undefined;
+    for (const dispose of cleanup) dispose?.();
+    resetDom();
   }
 });

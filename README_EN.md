@@ -1,7 +1,7 @@
 # dsh-workspace-mover
 
 
-Current version **2.4.6** supports workspace directories in DSH 0.4 default environments. Fully restart DSH once after updating.
+Current version **2.4.7** supports workspace directories in DSH 0.4 default environments. Fully restart DSH once after updating.
 > [!IMPORTANT]
 > Unofficial project, independently developed and maintained by community members.
 
@@ -13,7 +13,7 @@ Current version **2.4.6** supports workspace directories in DSH 0.4 default envi
     <a href="https://github.com/PianoPrince/dsh-workspace-mover/actions/workflows/test.yml"><img alt="CI" src="https://github.com/PianoPrince/dsh-workspace-mover/actions/workflows/test.yml/badge.svg" style="height:20px; margin:0 2px;" /></a>
     <a href="https://www.npmjs.com/package/dsh-workspace-mover"><img alt="npm version" src="https://img.shields.io/npm/v/dsh-workspace-mover" style="height:20px; margin:0 2px;" /></a>
     <a href="https://www.npmjs.com/package/dsh-workspace-mover"><img alt="npm downloads in the last 30 days" src="https://img.shields.io/npm/dm/dsh-workspace-mover" style="height:20px; margin:0 2px;" /></a>
-    <img alt="plugin version" src="https://img.shields.io/badge/dsh--plugin-2.4.6-4d6bfe" style="height:20px; margin:0 2px;" />
+    <img alt="plugin version" src="https://img.shields.io/badge/dsh--plugin-2.4.7-4d6bfe" style="height:20px; margin:0 2px;" />
     <img alt="DSH backend tested 0.4.0-rc.2" src="https://img.shields.io/badge/DSH_backend_tested-0.4.0--rc.2-4c8dff" style="height:20px; margin:0 2px;" />
     <img alt="Node" src="https://img.shields.io/badge/Node-%E2%89%A522-339933" style="height:20px; margin:0 2px;" />
   </p>
@@ -199,8 +199,8 @@ Operations requiring approval are refused when the approval service is absent; u
 ### Move-home wizard
 
 1. After a folder move/rename, health check marks the group **path invalid**;
-2. Enter the folder's current full path → **Move**;
-3. Confirm paths and session count; running sessions skip — rerun to finish the rest.
+2. On Desktop, click **Move home** and select the renamed or relocated folder. You can also use **Choose folder** or enter the full path before clicking **Move home**.
+3. Check both paths and the session count under the workspace, then click **Confirm move**. If a task blocks the move, retry after it finishes.
 
 ## 🔌 How it integrates with DSH
 
@@ -239,7 +239,8 @@ Recovery snapshots are separate from primary archives. A reused snapshot retains
 
 | Plugin version | Verified DeepSeek Harness | Node | Notes |
 |----------------|---------------------------|------|-------|
-| 2.4.6 | `0.4.0-rc.2` (real-host backend regression) | 24 | Windows local real storage / workspace / tools runtime: preview, move, tool listing and workspace repoint pass; Desktop drag UI acceptance pending |
+| 2.4.7 | Desktop `0.4.0-rc.2` | 24 | Desktop acceptance passed for folder selection, repointing idle resident sessions and continued replies |
+| 2.4.6 | Desktop `0.4.0-rc.2` | 24 | Backend checks passed. Desktop acceptance covered drag migration, continued replies, undo and missing-folder detection |
 | 2.4.5 | `0.2.1-rc.5` and `0.2.2-rc.3` backend tests | Tested on 22 and 24, respectively | Desktop confirmed background-job blocking and migration after completion. Sandbox tests cover schedule blocking. Web UI acceptance is pending. |
 | 2.4.4 | `0.2.1-rc.5` Desktop (same test environment) | `≥22` | User accepted Fork migration, deletion/restoration, running-task flows and follow-up undo checks; Ubuntu Web not separately verified |
 | 2.4.3 | `0.2.1-rc.5` Desktop | `≥22` | User accepted resident deletion, recycle restoration, immediate visibility, continued replies, language switching and migration; running deletion refusal covered by automated checks |
@@ -305,6 +306,10 @@ Migration protects data through **recovery snapshot first → migration → post
 - Major host upgrades that change internal structures may degrade some actions or require a restart; the move-home wizard aborts before touching files if it cannot write safely.
 
 ## 🆕 Recent version
+
+### v2.4.7 · 2027-01-01
+
+Choose a folder on Desktop and review both paths and the session count. After confirmation, the wizard releases tracked idle sessions and reopens them after the move.
 
 ### v2.4.6 · 2027-01-01
 

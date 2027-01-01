@@ -1217,7 +1217,7 @@ test('逐会话失败只影响自己：目标撞车者跳过，其余完成；�
   assert.ok(existsSync(artifactPath(root, realpathSync(moved), 'session-blocker')));
 });
 
-test('进行中的会话整批跳过；path 已换好，空闲后携原路径续跑即可收尾', async () => {
+test('工作区有运行中会话时保持原路径，空闲后重试搬家', async () => {
   apply(ctx);
   setupMovedFolder();
   ctx.get = (key) => (key === 'agents' ? { get: () => ({ status: 'running' }) } : undefined);
@@ -1226,12 +1226,17 @@ test('进行中的会话整批跳过；path 已换好，空闲后携原路径续
   assert.equal(dry.value.count, 1, '盘点仍如实报告总数');
 
   const res = await call('mover.repoint', { workspaceId: 'wid-a', newPath: A + '-moved' });
-  assert.equal(res.ok, true, JSON.stringify(res));
-  assert.equal(res.value.movedCount, 0);
-  assert.equal(res.value.skipped[0].sessionId, 'session-aaa');
-  assert.match(res.value.skipped[0].error, /进行中/);
-  assert.equal(entityA.record.path, realpathSync(A + '-moved'), 'path 换好了；等会话空闲后再续跑清扫');
-  assert.ok(entityA.record.sessionIds.includes('session-aaa'), '进行中成员不被剪枝清掉（预置覆盖全部受影响会话）');
+  assert.equal(res.ok, false);
+  assert.equal(res.error.code, 'stop-required');
+  assert.equal(entityA.record.path, A);
+  assert.ok(entityA.record.sessionIds.includes('session-aaa'));
+  assert.ok(existsSync(artifactPath(root, A, 'session-aaa')));
+
+  ctx.get = () => undefined;
+  const retry = await call('mover.repoint', { workspaceId: 'wid-a', newPath: A + '-moved' });
+  assert.equal(retry.ok, true, JSON.stringify(retry));
+  assert.equal(retry.value.movedCount, 1);
+  assert.equal(entityA.record.path, realpathSync(A + '-moved'));
 });
 
 // ---- v0.6 批量迁移：mover.moveMany ----

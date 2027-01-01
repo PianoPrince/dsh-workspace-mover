@@ -84,13 +84,17 @@ window.__ModuleLoader__.load({
 				historyEmpty: "还没有移动记录。",
 				unnamedSession: "未命名会话",
 				wsSection: "工作区体检",
-				pathAlert: "工作区「{title}」的目录无法访问。若已改名或移动，请到 设置 → 会话修复 → 工作区体检，填写新路径并确认搬家。",
-				wsHelp: "「路径失效」表示这个分组登记的文件夹已经在磁盘上被移动、改名或删除——它名下的会话也因此从侧边栏消失。在新路径栏填入文件夹现在的位置并点「搬家」：工作区原地改指向，名下全部会话连同仍留在旧位置的失联散件一起原样搬过去；每一步都先备份、失败自动回滚。中途被打断也不必重来：空闲后用同样的新路径再跑一次，向导只处理剩余部分。",
+				pathAlert: "工作区「{title}」的目录无法访问。若已改名或移动，请到 设置 → 会话修复 → 工作区体检，选择新文件夹并确认搬家。",
+				wsHelp: "「路径失效」表示这个分组登记的文件夹已经在磁盘上被移动、改名或删除——它名下的会话也因此从侧边栏消失。选择文件夹现在的位置并点「搬家」：工作区原地改指向，名下全部会话连同仍留在旧位置的失联散件一起原样搬过去；每一步都先备份、失败自动回滚。中途被打断也不必重来：空闲后用同样的新路径再跑一次，向导只处理剩余部分。",
 				wsBadges: "路径失效",
 				wsMemberLine: "{n} 个会话记账在此",
 				wsNewPathPh: "新路径：文件夹现在所在的完整路径",
+				browseFolder: "选择文件夹",
+				checkingFolder: "正在检查目标文件夹和会话…",
+				confirmRepoint: "确认搬家",
+				movingFolder: "正在搬家，请稍候…",
 				wizardBtn: "搬家",
-				wsNeedPath: "请先在右侧输入框填写新的文件夹路径",
+				wsNeedPath: "请选择文件夹或输入完整路径",
 				wizardConfirm: "把「{title}」搬到这里吗？\n\n{from}\n→ {to}\n\n将原样迁移 {count} 个会话（ID 与历史不变），全程有备份保护。",
 				wizardDone: "✓ 「{title}」已搬家，{n} 个会话已就位",
 				wizardSkippedTail: "；另有 {n} 个本次跳过（运行中或异常），稍后用同样操作可续跑",
@@ -294,13 +298,17 @@ window.__ModuleLoader__.load({
 				historyEmpty: "No move history yet.",
 				unnamedSession: "Untitled session",
 				wsSection: "Workspace health",
-				pathAlert: "The folder for “{title}” is unavailable. If you renamed or moved it, enter the new path under Settings → Session Repair → Workspace health and confirm the move.",
-				wsHelp: "\"Missing folder\" means the directory this group points to was moved, renamed or deleted on disk — which is also why its sessions vanished from the sidebar. Type the folder's current location and press \"Move home\": the workspace is re-pointed in place and every session under it — including stranded ones still at the old path — travels over intact. Each step backs up first and rolls back automatically. If the run is ever interrupted, simply run it again with the same new path; the wizard picks up only what remains.",
+				pathAlert: "The folder for “{title}” is unavailable. If you renamed or moved it, choose the new folder under Settings → Session Repair → Workspace health and confirm the move.",
+				wsHelp: "\"Missing folder\" means the directory this group points to was moved, renamed or deleted on disk — which is also why its sessions vanished from the sidebar. Choose the folder's current location and press \"Move home\": the workspace is re-pointed in place and every session under it — including stranded ones still at the old path — travels over intact. Each step backs up first and rolls back automatically. If the run is ever interrupted, simply run it again with the same new path; the wizard picks up only what remains.",
 				wsBadges: "Missing folder",
 				wsMemberLine: "{n} sessions accounted here",
 				wsNewPathPh: "New path: full path of the folder's current location",
+				browseFolder: "Choose folder",
+				checkingFolder: "Checking folder and sessions…",
+				confirmRepoint: "Confirm move",
+				movingFolder: "Moving sessions…",
 				wizardBtn: "Move home",
-				wsNeedPath: "Type the new folder path into the input first",
+				wsNeedPath: "Select a folder or enter its full path",
 				wizardConfirm: "Move \"{title}\" here?\n\n{from}\n→ {to}\n\n{count} sessions will be migrated as-is (IDs and history unchanged), with backup protection throughout.",
 				wizardDone: "✓ \"{title}\" moved home — {n} sessions in place",
 				wizardSkippedTail: "; {n} skipped this run (running or unusual) — repeat later with the same inputs to finish",
@@ -1010,6 +1018,7 @@ window.__ModuleLoader__.load({
 			const [workspaces, setWorkspaces] = useState([]);
 			const [audit, setAudit] = useState(null);
 			const [wsInputs, setWsInputs] = useState({});
+			const [wizard, setWizard] = useState(null);
 			const [busy, setBusy] = useState(false);
 			const [picked, setPicked] = useState({});
 			const [note, setNote] = useState("");
@@ -1193,22 +1202,49 @@ window.__ModuleLoader__.load({
 				}
 			};
 
-			// 工作区搬家向导：dryRun 盘点 → 原生确认框亮出起讫与数量 → 执行
-			const repoint = async (row) => {
-				const nextPath = String(wsInputs[row.workspaceId] ?? "").trim();
-				if (!nextPath) return void setNote(t("wsNeedPath"));
+			const picker = globalThis.__DSH_DIRECTORY_PICKER__;
+			const chooseFolder = async (row) => {
+				const path = await picker.pick();
+				if (path) setWsInputs(prev => ({ ...prev, [row.workspaceId]: path }));
+				return path;
+			};
+
+			const repoint = async (row, action) => {
+				const { workspaceId, path: fromPath } = row;
 				setBusy(true);
+				setWizard(null);
 				setNote("");
 				try {
-					const dry = await call("mover.repoint", { workspaceId: row.workspaceId, fromPath: row.path, newPath: nextPath, dryRun: true });
-					if (!window.confirm(t("wizardConfirm", { title: row.title, from: row.path, to: nextPath, count: dry.count }))) return;
-					const res = await call("mover.repoint", { workspaceId: row.workspaceId, fromPath: row.path, newPath: nextPath });
+					if (action === "browse") {
+						await chooseFolder(row);
+						return;
+					}
+					if (action === "preview") {
+						let newPath = String(wsInputs[workspaceId] ?? "").trim();
+						if (!newPath && picker?.pick) {
+							newPath = await chooseFolder(row);
+							if (!newPath) return;
+						}
+						if (!newPath) return setWizard({ workspaceId, message: t("wsNeedPath") });
+						setWizard({ workspaceId, message: t("checkingFolder") });
+						const dry = await call("mover.repoint", { workspaceId, fromPath, newPath, dryRun: true });
+						setWizard({ workspaceId, fromPath, newPath: dry.to, message: t("wizardConfirm", {
+							title: row.title, from: dry.from, to: dry.to, count: dry.count
+						}) });
+						return;
+					}
+					if (action !== "confirm" || !wizard?.newPath || wizard.workspaceId !== workspaceId || wizard.fromPath !== fromPath) return;
+					setWizard({ workspaceId, message: t("movingFolder") });
+					const res = await call("mover.repoint", { workspaceId, fromPath, newPath: wizard.newPath });
 					let message = t("wizardDone", { title: row.title, n: res.movedCount });
 					if (res.skipped?.length > 0) message += t("wizardSkippedTail", { n: res.skipped.length });
+					setWizard(null);
 					setNote(message);
+					toast(message, !!res.skipped?.length);
+					refreshWorkspaces();
 					await runScan();
 				} catch (err) {
-					failNote(err);
+					setWizard({ workspaceId, message: t("failed", { msg: errMsg(err) }) });
 				} finally {
 					setBusy(false);
 				}
@@ -1689,19 +1725,33 @@ window.__ModuleLoader__.load({
 				) : null,
 				brokenWorkspaces.length > 0 ? h(Caption, { text: t("wsSection"), help: t("wsHelp") }) : null,
 				brokenWorkspaces.length > 0 ? h("div", { className: "wsm-list" },
-					brokenWorkspaces.map((row) => h("div", { className: "wsm-item", key: row.workspaceId },
-						h("span", { className: "wsm-badge err" }, t("wsBadges")),
-						h("b", { title: t("wsMemberLine", { n: row.memberCount }) }, row.title),
-						h("span", { className: "wsm-cwd", title: row.path }, row.path),
-						h("input",
-							{
-								className: "wsm-input", placeholder: t("wsNewPathPh"), disabled: busy,
-								value: wsInputs[row.workspaceId] ?? "",
-								onChange: (e) => setWsInputs((p) => ({ ...p, [row.workspaceId]: e.target.value }))
-							}
-						),
-						h("button", { className: "wsm-btn small primary", disabled: busy, onClick: () => void repoint(row) }, t("wizardBtn"))
-					))
+					brokenWorkspaces.map((row) => {
+						const current = wizard?.workspaceId === row.workspaceId ? wizard : null;
+						const button = (label, onClick, primary = false) => h("button", {
+							type: "button", className: "wsm-btn small" + (primary ? " primary" : ""), disabled: busy, onClick
+						}, t(label));
+						return h("div", { className: "wsm-item", key: row.workspaceId, style: { flexWrap: "wrap" } },
+							h("span", { className: "wsm-badge err" }, t("wsBadges")),
+							h("b", { title: t("wsMemberLine", { n: row.memberCount }) }, row.title),
+							h("span", { className: "wsm-cwd", title: row.path }, row.path),
+							h("div", { style: { display: "flex", gap: 8, flexBasis: "100%", flexWrap: "wrap" } },
+								h("input", {
+									className: "wsm-input", placeholder: t("wsNewPathPh"), disabled: busy,
+									value: wsInputs[row.workspaceId] ?? "",
+									onChange: (e) => {
+										const value = e.target.value;
+										setWizard(null);
+										setWsInputs(prev => ({ ...prev, [row.workspaceId]: value }));
+									}
+								}),
+								picker?.pick ? button("browseFolder", () => repoint(row, "browse")) : null,
+								!current?.newPath ? button("wizardBtn", () => repoint(row, "preview"), true) : null
+							),
+							current ? h("div", { role: "status", className: "wsm-note", style: { flexBasis: "100%" } }, current.message) : null,
+							current?.newPath ? button("cancel", () => setWizard(null)) : null,
+							current?.newPath ? button("confirmRepoint", () => repoint(row, "confirm"), true) : null
+						);
+					})
 				) : null,
 				orphaned.length > 0 ? h(Caption, { text: `${t("orphanedCaption")} (${capCount(orphanedV.length, orphaned.length)})`, help: t("helpPath") }) : null,
 				orphanedV.length > 0 ? h("div", { className: "wsm-list" },
@@ -1969,7 +2019,8 @@ window.__ModuleLoader__.load({
 				}
 				if (!connection) throw new Error(t("contextStale"));
 				const deleting = endpoint === 'mover.session.delete';
-				const migrating = endpoint === 'mover.move' || endpoint === 'mover.moveMany' || endpoint === 'mover.undo';
+				const migrating = endpoint === 'mover.move' || endpoint === 'mover.moveMany' || endpoint === 'mover.undo'
+					|| (endpoint === 'mover.repoint' && !payload?.dryRun);
 				let ui, currentId;
 				try {
 					ui = migrating || deleting ? ctx.get?.('uiWorkspace') : null;

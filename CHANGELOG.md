@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [2.4.7] - 2027-01-01
+
+### Fixed
+
+- Release tracked idle sessions before repointing a workspace and reopen them afterward. Active tasks and untracked writers still block changes.
+- Open the native Desktop folder picker from Workspace health and show the preview, confirmation, and errors next to the affected workspace. Manual entry remains available.
+- Desktop 0.4.0-rc.2 user acceptance for 2.4.6 passed for session migration, continued replies, undo and missing-folder detection. The maintainer also verified native folder selection and repointing with an idle resident session on 2.4.7-rc.2.
+
 ## [2.4.6] - 2027-01-01
 
 ### Added

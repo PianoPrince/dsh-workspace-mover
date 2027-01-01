@@ -1,7 +1,7 @@
 # dsh-workspace-mover
 
 
-当前版本 **2.4.6**。支持 DSH 0.4 默认环境中的工作区目录。更新后请彻底重启 DSH 一次。
+当前版本 **2.4.7**。支持 DSH 0.4 默认环境中的工作区目录。更新后请彻底重启 DSH 一次。
 
 支持即时迁移的会话：空闲时释放写入句柄、实际搬移并重新加载；运行中可取消，或明确选择「停止任务并迁移」。迁移保留标题和历史。安装或热更新后请彻底重启 DSH 一次，以接入会话生命周期；无法安全释放的会话会明确阻止拖动迁移。旧队列仍保留恢复与取消入口。后端验证与实际验收结果见 [即时迁移记录](docs/compatibility/immediate-migration-2026-10-26.md)。
 > [!IMPORTANT]
@@ -14,7 +14,7 @@
     <a href="https://github.com/PianoPrince/dsh-workspace-mover/actions/workflows/test.yml"><img alt="CI" src="https://github.com/PianoPrince/dsh-workspace-mover/actions/workflows/test.yml/badge.svg" style="height:20px; margin:0 2px;" /></a>
     <a href="https://www.npmjs.com/package/dsh-workspace-mover"><img alt="npm version" src="https://img.shields.io/npm/v/dsh-workspace-mover" style="height:20px; margin:0 2px;" /></a>
     <a href="https://www.npmjs.com/package/dsh-workspace-mover"><img alt="npm 最近 30 天下载量" src="https://img.shields.io/npm/dm/dsh-workspace-mover" style="height:20px; margin:0 2px;" /></a>
-    <img alt="plugin version" src="https://img.shields.io/badge/dsh--plugin-2.4.6-4d6bfe" style="height:20px; margin:0 2px;" />
+    <img alt="plugin version" src="https://img.shields.io/badge/dsh--plugin-2.4.7-4d6bfe" style="height:20px; margin:0 2px;" />
     <img alt="DSH backend tested 0.4.0-rc.2" src="https://img.shields.io/badge/DSH_backend_tested-0.4.0--rc.2-4c8dff" style="height:20px; margin:0 2px;" />
     <img alt="Node" src="https://img.shields.io/badge/Node-%E2%89%A522-339933" style="height:20px; margin:0 2px;" />
   </p>
@@ -154,7 +154,7 @@ dsh plugin --profile web add "link:C:/path/to/dsh-workspace-mover"
 |---|---|
 | **改名前：`Test1` 分组正常工作** | **改名后侧边栏仍显示旧分组（磁盘上文件夹已不在）** |
 | ![改名前的工作区](docs/media/original_workspace.png) | ![改名后的工作区](docs/media/workspace_after_rename.png) |
-| **打开设置 → 会话修复：「工作区体检」把分组标为「路径失效」，填入新路径** | **确认框亮出起讫路径与将要迁移的会话数** |
+| **打开设置 → 会话修复：「工作区体检」把分组标为「路径失效」，选择新文件夹** | **核对起讫路径与将要迁移的会话数** |
 | ![工作区体检面板](docs/media/workspace_examination.png) | ![搬家确认弹窗](docs/media/remove_popup.png) |
 | **搬家完成：分组原地更名为 Test2，会话与历史原样保留** | |
 | ![搬家后的工作区](docs/media/workspace_after_move.png) | |
@@ -200,8 +200,8 @@ dsh plugin --profile web add "link:C:/path/to/dsh-workspace-mover"
 ### 工作区搬家向导
 
 1. 文件夹被移动/改名后，**工作区体检**会把对应分组标为「路径失效」；
-2. 填入文件夹现在的完整路径，点「搬家」；
-3. 确认起讫路径与会话数量后执行；运行中的会话本次跳过，结束后可续跑剩余部分。
+2. 在 Desktop 点击「搬家」，选择改名或移动后的文件夹。也可以先点「选择文件夹」或输入完整路径，再点「搬家」。
+3. 在该工作区下核对新旧路径和会话数量，点「确认搬家」。如果提示有任务占用，请等任务结束后重试。
 
 ## 🔌 如何接入 DSH
 
@@ -238,7 +238,8 @@ dsh plugin --profile web add "link:C:/path/to/dsh-workspace-mover"
 
 | 插件版本 | 已验证 DeepSeek Harness | Node | 备注 |
 |----------|-------------------------|------|------|
-| 2.4.6 | `0.4.0-rc.2`（真实宿主后端回归） | 24 | Windows 本地真实 storage / workspace / tools runtime：预览、迁移、工具清单、搬家向导通过；Desktop 拖拽界面待验收 |
+| 2.4.7 | Desktop `0.4.0-rc.2` | 24 | 已人工验证选择文件夹、空闲驻留会话搬家及继续发送 |
+| 2.4.6 | `0.4.0-rc.2`（真实宿主后端回归） | 24 | 真实后端测试通过。已人工验证拖动迁移、继续发送、撤回和失效目录检测 |
 | 2.4.5 | `0.2.1-rc.5`、`0.2.2-rc.3` 后端自动测试 | 22、24 分别运行 | Desktop 验收通过后台作业拦截和结束后迁移。定时任务拦截由沙盒测试覆盖，Web 界面待验收 |
 | 2.4.4 | `0.2.1-rc.5` Desktop（同一测试环境） | `≥22` | 用户确认 Fork 迁移、删除还原、运行中操作及撤回补测通过；Ubuntu Web 待单独验收 |
 | 2.4.3 | `0.2.1-rc.5` Desktop | `≥22` | 用户确认驻留会话删除、回收站还原、即时显示、继续发送、语言切换及迁移；运行中拒绝删除由自动测试覆盖 |
@@ -319,6 +320,10 @@ dsh plugin --profile web add "link:C:/path/to/dsh-workspace-mover"
 取值非法或越界时回退默认值——配置写错不会让功能失效。
 
 ## 🆕 最近版本
+
+### v2.4.7 · 2027-01-01
+
+桌面端可以直接选择新文件夹。搬家前会显示新旧路径和会话数量，确认后自动释放并重新打开可安全迁移的空闲会话。
 
 ### v2.4.6 · 2027-01-01
 

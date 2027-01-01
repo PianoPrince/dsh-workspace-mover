@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, renameSync, rmSync, readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -304,6 +304,9 @@ test('installed DSH AgentLoop: dispose writer, physical move, resume same sessio
 		await started;
 		assert.equal(active.agent.status, 'running');
 		await assert.rejects(mover.moveSessionEntry(root, { sessionId: id, targetWorkspaceId: 'a' }), { code: 'stop-required' });
+		const blocked = await dispatch('mover.repoint', { workspaceId: 'b', newPath: home });
+		assert.equal(blocked.error.code, 'stop-required');
+		assert.equal(groups[1].path, b);
 		assert.equal(active.agent.status, 'running', 'refusal does not stop the task');
 		const back = await mover.moveSessionEntry(root, { sessionId: id, targetWorkspaceId: 'a', stopRunning: true });
 		assert.equal(back.verified, true);
@@ -374,6 +377,40 @@ test('installed DSH AgentLoop: dispose writer, physical move, resume same sessio
 			assert.equal(session.header.cwd, a);
 			session.append(directoryEvent, { cwd: a });
 			await root.get('sessions').flush(session);
+		}
+		// Repoint a renamed workspace while both the parent and fork are resident.
+		const renamed = join(home, 'renamed-project');
+		renameSync(a, renamed);
+		if (modern) {
+			const environment = { resources: [{ kind: 'dir', path: a }] };
+			delete groups[0].path;
+			groups[0].defaultEnvironmentId = 'env-a';
+			root.get('workspaceRegistry').environments = {
+				get: () => environment,
+				async setResources(id, resources) {
+					assert.equal(id, 'env-a');
+					environment.resources = resources;
+				}
+			};
+		} else {
+			groups[0].mutate = async update => {
+				groups[0].record = update(groups[0].record);
+				groups[0].path = groups[0].record.path;
+			};
+		}
+		const request = { workspaceId: 'a', fromPath: a, newPath: renamed };
+		const before = agents.get(child.id);
+		const preview = await dispatch('mover.repoint', { ...request, dryRun: true });
+		assert.equal(preview.value.count, 2);
+		assert.equal(agents.get(child.id), before);
+		const repointed = await dispatch('mover.repoint', request);
+		assert.equal(repointed.ok, true, JSON.stringify(repointed));
+		assert.equal(repointed.value.movedCount, 2, JSON.stringify(repointed));
+		for (const sid of [child.id, parent.agent.id]) {
+			const session = agents.get(sid).session;
+			assert.equal(session.header.cwd, renamed);
+			session.append(directoryEvent, { cwd: renamed });
+			await sessions.flush(session);
 		}
 		assert.equal((await mover.deleteSessionToTrash(root, { sessionId: child.id })).deleted, true);
 		assert.equal(agents.get(child.id), undefined);
