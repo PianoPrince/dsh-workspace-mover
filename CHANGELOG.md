@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.4.6] - 2027-01-01
+
+### Added
+
+- Check workspace paths at startup and when the window regains focus. A newly unavailable directory triggers a reminder to confirm its replacement in Workspace health (#22).
+
 ### Fixed
 
 - Fix workspace repoint on DSH 0.4: writing the legacy `path` field through `entity.mutate` failed with `workspace '<id>' still has its version 2 record` after the record had already been updated. Repoint now updates the default environment with `environments.setResources`, preserves additional environment resources, and updates session caches only after each archive moves. Older hosts keep the existing `entity.mutate` path. Workspace directory reads also resolve from the default environment, fixing preview/move and diagnostics that treated every 0.4 workspace folder as missing, including the lossless-JSON output of `mover_list_sessions`.

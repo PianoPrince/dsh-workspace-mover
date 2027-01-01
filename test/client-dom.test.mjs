@@ -1094,3 +1094,32 @@ test('空 value / 空 results 不抛错', async () => {
   await dragDrop(row, beta, 'session-aaa');
   assert.equal(moveCalls().length, 1);
 });
+
+test('workspace path reminders check on focus, deduplicate, and stop on unload', async () => {
+  resetDom();
+  const { addEventListener, removeEventListener } = window;
+  let focus;
+  window.addEventListener = (type, fn) => { if (type === 'focus') focus = fn; };
+  window.removeEventListener = (type, fn) => { if (type === 'focus' && focus === fn) focus = undefined; };
+  let status = 'ok';
+  setResponder(endpoint => endpoint === 'mover.ws.audit'
+    ? { ok: true, value: { items: [{ title: 'Renamed folder', path: '/old', status }] } }
+    : { ok: true, value: {} });
+  try {
+    mount();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(rpcCalls.filter(c => c.endpoint === 'mover.ws.audit').length, 1);
+    status = 'missing-dir';
+    await focus();
+    assert.match(doc._body.querySelector('.wsm-toast').textContent, /Renamed folder/);
+    doc._body.querySelector('.wsm-toast').remove();
+    await focus();
+    assert.equal(doc._body.querySelector('.wsm-toast'), null);
+    assert.equal(rpcCalls.some(c => c.endpoint === 'mover.repoint'), false);
+    unmount();
+    assert.equal(focus, undefined);
+  } finally {
+    resetDom();
+    Object.assign(window, { addEventListener, removeEventListener });
+  }
+});

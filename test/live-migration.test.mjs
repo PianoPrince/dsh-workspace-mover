@@ -185,21 +185,28 @@ test('installed client Controller: a Provider reference keeps the removed genera
 		const previous = main.binding;
 		client.handleSessionRemoved(id);
 		client.handleSessionAdded(summary);
-		assert.equal(previous.session.getSnapshot().removed, true, 'host resume does not clear the flag');
-		main.release();
-		const premature = client.retainAgentScope(id);
-		assert.equal(premature.binding, previous, 'immediate reopen reuses the removed instance');
-		premature.release();
-		await new Promise((resolve) => {
-			const stop = client.retainInfo(id).subscribe(() => {
-				if (client.binding(id) !== previous) { stop(); resolve(); }
+		if (previous.session.getSnapshot().removed) {
+			main.release();
+			const premature = client.retainAgentScope(id);
+			assert.equal(premature.binding, previous, 'immediate reopen reuses the removed instance');
+			premature.release();
+			await new Promise((resolve) => {
+				const stop = client.retainInfo(id).subscribe(() => {
+					if (client.binding(id) !== previous) { stop(); resolve(); }
+				});
+				setTimeout(() => provider.release(), 0);
 			});
-			setTimeout(() => provider.release(), 0);
-		});
-		const fresh = client.retainAgentScope(id);
-		assert.notEqual(fresh.binding, previous);
-		assert.equal(fresh.binding.session.getSnapshot().removed, false);
-		fresh.release();
+			const fresh = client.retainAgentScope(id);
+			assert.notEqual(fresh.binding, previous);
+			assert.equal(fresh.binding.session.getSnapshot().removed, false);
+			fresh.release();
+		} else {
+			// New controllers revive the existing view on session-added.
+			assert.equal(client.binding(id), previous);
+			assert.equal(previous.session.getSnapshot().removed, false);
+			main.release();
+			provider.release();
+		}
 		client.handleSessionRemoved(id);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		assert.equal(client.list.getSnapshot().ids.includes(id), false);
@@ -218,7 +225,10 @@ test('installed DSH AgentLoop: dispose writer, physical move, resume same sessio
 	{ skip: !modules, timeout: 30000 }, async () => {
 	const { Context } = await load('cordis');
 	const { default: Agents } = await load('dsh-agent');
-	const { default: Sessions } = await load('dsh-session');
+	const legacySessions = await load('dsh-session');
+	const Sessions = legacySessions.default ?? (await load('dsh-session-store')).default;
+	const modern = !legacySessions.default;
+	const directoryEvent = modern ? 'workspace-root/change' : 'working-directory/change';
 	const { default: Projections } = await load('dsh-session-projection');
 	const { default: Loop } = await load('dsh-agent-loop');
 	const persistence = await load('dsh-session-persistence-jsonl');
@@ -242,10 +252,12 @@ test('installed DSH AgentLoop: dispose writer, physical move, resume same sessio
 		root.provide('llm', {});
 		// DSH 0.2.2 resolves the tool set before `agent/pre-step`, so the loop
 		// needs a real `resolve` entry point even when no tool is ever executed.
-		root.provide('tools', { async resolve() { return { tools: [] }; } });
+		root.provide('tools', { getAll() { return []; }, async resolve() { return { tools: [] }; } });
 		root.provide('systemPrompt', { variable() {}, assemble() { return []; } });
-		for (const plugin of [Sessions, Agents, Projections]) await root.plugin(plugin).await();
+		await root.plugin(Sessions).await();
 		await root.plugin(persistence, { root: join(home, 'sessions'), compression: 'zstd' }).await();
+		if (modern) await root.plugin((await load('dsh-session-data-persisted')).default).await();
+		for (const plugin of [Projections, Agents]) await root.plugin(plugin).await();
 		await root.plugin({ name: 'lifecycle-observer', inject: ['agents'], apply(ctx) { installLifecycle(ctx, ctx); } }).await();
 		await root.plugin(Loop, { agents: [], maxParallelToolCalls: 1 }).await();
 		const agents = root.get('agents');
@@ -256,7 +268,7 @@ test('installed DSH AgentLoop: dispose writer, physical move, resume same sessio
 		await new Promise(setImmediate);
 		const id = 'session-live-test';
 		const first = await agents.create({ sessionId: id, meta: { cwd: a }, agentOptions: modelOptions });
-		first.agent.session.append('working-directory/change', { cwd: a });
+		first.agent.session.append(directoryEvent, { cwd: a });
 		groups[0].record.sessionIds.push(id);
 		assert.ok(lifecycleFor(root, id), 'real public lifecycle handle was captured');
 		const moved = await mover.moveSessionEntry(root, { sessionId: id, targetWorkspaceId: 'b' });
@@ -264,14 +276,14 @@ test('installed DSH AgentLoop: dispose writer, physical move, resume same sessio
 		assert.equal(root.get('sessions').get(id).header.cwd, b, 'controller restores from the actual target');
 		const resumed = lifecycleFor(root, id).handle;
 		assert.equal(resumed.agent.session.header.cwd, b);
-		resumed.agent.session.append('working-directory/change', { cwd: b });
+		resumed.agent.session.append(directoryEvent, { cwd: b });
 		const attach = groups[0].attachSession;
 		groups[0].attachSession = async () => { throw new Error('injected attach failure'); };
 		await assert.rejects(mover.moveSessionEntry(root, { sessionId: id, targetWorkspaceId: 'a' }), /rolled back cleanly/);
 		assert.equal(agents.get(id).session.header.cwd, b, 'failed move reloads the original workspace');
 		groups[0].attachSession = attach;
 		const recovered = lifecycleFor(root, id).handle;
-		recovered.agent.session.append('working-directory/change', { cwd: b });
+		recovered.agent.session.append(directoryEvent, { cwd: b });
 		await recovered.dispose();
 		const read = await root.get('sessionPersistence').open(id, 'read');
 		assert.equal((await read.read()).events.at(-1).data.cwd, b);
@@ -307,17 +319,29 @@ test('installed DSH AgentLoop: dispose writer, physical move, resume same sessio
 		// Use the installed SessionStore's actual fork constructor, then persist
 		// its header/prefix through the real AgentLoop creation lifecycle.
 		const parent = await agents.create({ sessionId: 'fork-parent', meta: { cwd: a }, agentOptions: modelOptions });
-		parent.agent.session.append('working-directory/change', { cwd: a });
+		parent.agent.session.append(directoryEvent, { cwd: a });
 		const sessions = root.get('sessions');
 		let child;
-		const forkOwner = root.plugin({ name: 'test-fork-owner', inject: ['sessions'], async apply(ctx) {
-			child = ctx.get('sessions').fork(parent.agent.session, undefined, 'fork-child');
-			await ctx.get('sessions').flush(child);
-		} });
-		await forkOwner.await();
-		await forkOwner.dispose();
-		await agents.create({ sessionId: child.id, meta: child.header,
-			seed: child.snapshotEvents(), inheritedEventCount: child.inheritedEventCount, agentOptions: modelOptions });
+		if (modern) {
+			const data = parent.agent.session.data;
+			await sessions.flush(parent.agent.session);
+			const fork = await data.fork('fork-child', { at: data.snapshotEvents().at(-1).seq });
+			try {
+				await fork.flush();
+			} finally {
+				await fork.close();
+			}
+			child = (await agents.resume({ resumeSessionId: 'fork-child', agentOptions: modelOptions })).agent.session;
+		} else {
+			const forkOwner = root.plugin({ name: 'test-fork-owner', inject: ['sessions'], async apply(ctx) {
+				child = ctx.get('sessions').fork(parent.agent.session, undefined, 'fork-child');
+				await ctx.get('sessions').flush(child);
+			} });
+			await forkOwner.await();
+			await forkOwner.dispose();
+			await agents.create({ sessionId: child.id, meta: child.header,
+				seed: child.snapshotEvents(), inheritedEventCount: child.inheritedEventCount, agentOptions: modelOptions });
+		}
 		groups[0].record.sessionIds.push(child.id);
 		const lineage = child.header.parentSession;
 		assert.ok(lineage === undefined || lineage === parent.agent.id);
@@ -330,13 +354,13 @@ test('installed DSH AgentLoop: dispose writer, physical move, resume same sessio
 		assert.equal(forked.header.parentSession, lineage);
 		assert.equal(forked.header.isSeeded, true, 'move keeps the seeded-fork flag');
 		assert.equal(forked.header.cwd, b);
-		forked.append('working-directory/change', { cwd: b });
+		forked.append(directoryEvent, { cwd: b });
 		await root.get('sessions').flush(forked);
 		const undone = await dispatch('mover.undo', { historyId: forkMove.historyId });
 		assert.equal(undone.ok, true, JSON.stringify(undone));
 		assert.equal(undone.value.undone, true);
 		assert.equal(agents.get(child.id).session.header.cwd, a);
-		agents.get(child.id).session.append('working-directory/change', { cwd: a });
+		agents.get(child.id).session.append(directoryEvent, { cwd: a });
 		await root.get('sessions').flush(agents.get(child.id).session);
 		assert.equal(parent.agent.session.header.cwd, a, 'parent remains in its original workspace');
 		const batch = await dispatch('mover.moveMany', { sessions: [{ sessionId: child.id }, { sessionId: parent.agent.id }], targetWorkspaceId: 'b' });
@@ -348,7 +372,7 @@ test('installed DSH AgentLoop: dispose writer, physical move, resume same sessio
 		for (const sid of [child.id, parent.agent.id]) {
 			const session = agents.get(sid).session;
 			assert.equal(session.header.cwd, a);
-			session.append('working-directory/change', { cwd: a });
+			session.append(directoryEvent, { cwd: a });
 			await root.get('sessions').flush(session);
 		}
 		assert.equal((await mover.deleteSessionToTrash(root, { sessionId: child.id })).deleted, true);

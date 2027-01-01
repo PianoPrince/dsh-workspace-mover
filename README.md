@@ -1,7 +1,7 @@
 # dsh-workspace-mover
 
 
-当前版本 **2.4.5**。桌面端已验证后台作业运行时会拦住迁移，作业结束后可正常迁移。更新后请彻底重启 DSH 一次。
+当前版本 **2.4.6**。支持 DSH 0.4 默认环境中的工作区目录。更新后请彻底重启 DSH 一次。
 
 支持即时迁移的会话：空闲时释放写入句柄、实际搬移并重新加载；运行中可取消，或明确选择「停止任务并迁移」。迁移保留标题和历史。安装或热更新后请彻底重启 DSH 一次，以接入会话生命周期；无法安全释放的会话会明确阻止拖动迁移。旧队列仍保留恢复与取消入口。后端验证与实际验收结果见 [即时迁移记录](docs/compatibility/immediate-migration-2026-10-26.md)。
 > [!IMPORTANT]
@@ -14,8 +14,8 @@
     <a href="https://github.com/PianoPrince/dsh-workspace-mover/actions/workflows/test.yml"><img alt="CI" src="https://github.com/PianoPrince/dsh-workspace-mover/actions/workflows/test.yml/badge.svg" style="height:20px; margin:0 2px;" /></a>
     <a href="https://www.npmjs.com/package/dsh-workspace-mover"><img alt="npm version" src="https://img.shields.io/npm/v/dsh-workspace-mover" style="height:20px; margin:0 2px;" /></a>
     <a href="https://www.npmjs.com/package/dsh-workspace-mover"><img alt="npm 最近 30 天下载量" src="https://img.shields.io/npm/dm/dsh-workspace-mover" style="height:20px; margin:0 2px;" /></a>
-    <img alt="plugin version" src="https://img.shields.io/badge/dsh--plugin-2.4.5-4d6bfe" style="height:20px; margin:0 2px;" />
-    <img alt="DSH tested 0.2.1-rc.5" src="https://img.shields.io/badge/DSH_tested-0.2.1--rc.5-4c8dff" style="height:20px; margin:0 2px;" />
+    <img alt="plugin version" src="https://img.shields.io/badge/dsh--plugin-2.4.6-4d6bfe" style="height:20px; margin:0 2px;" />
+    <img alt="DSH backend tested 0.4.0-rc.2" src="https://img.shields.io/badge/DSH_backend_tested-0.4.0--rc.2-4c8dff" style="height:20px; margin:0 2px;" />
     <img alt="Node" src="https://img.shields.io/badge/Node-%E2%89%A522-339933" style="height:20px; margin:0 2px;" />
   </p>
   <p style="font-size: 0; line-height: 1;">
@@ -238,7 +238,7 @@ dsh plugin --profile web add "link:C:/path/to/dsh-workspace-mover"
 
 | 插件版本 | 已验证 DeepSeek Harness | Node | 备注 |
 |----------|-------------------------|------|------|
-| 未发布 | `0.4.0-rc.2`（真实宿主后端回归） | 24 | Windows 本地真实 storage / workspace / tools runtime：预览、迁移、工具清单、搬家向导通过；Desktop 拖拽界面待验收 |
+| 2.4.6 | `0.4.0-rc.2`（真实宿主后端回归） | 24 | Windows 本地真实 storage / workspace / tools runtime：预览、迁移、工具清单、搬家向导通过；Desktop 拖拽界面待验收 |
 | 2.4.5 | `0.2.1-rc.5`、`0.2.2-rc.3` 后端自动测试 | 22、24 分别运行 | Desktop 验收通过后台作业拦截和结束后迁移。定时任务拦截由沙盒测试覆盖，Web 界面待验收 |
 | 2.4.4 | `0.2.1-rc.5` Desktop（同一测试环境） | `≥22` | 用户确认 Fork 迁移、删除还原、运行中操作及撤回补测通过；Ubuntu Web 待单独验收 |
 | 2.4.3 | `0.2.1-rc.5` Desktop | `≥22` | 用户确认驻留会话删除、回收站还原、即时显示、继续发送、语言切换及迁移；运行中拒绝删除由自动测试覆盖 |
@@ -319,6 +319,11 @@ dsh plugin --profile web add "link:C:/path/to/dsh-workspace-mover"
 取值非法或越界时回退默认值——配置写错不会让功能失效。
 
 ## 🆕 最近版本
+
+### v2.4.6 · 2027-01-01
+
+- 修复 DSH 0.4 拖动迁移时读取目录失败和搬家时写入旧版记录的问题。
+- 启动或切回窗口时，插件会提醒你哪些工作区目录无法访问。在「设置 → 会话修复 → 工作区体检」填写新路径，确认后再搬家。
 
 ### v2.4.5 · 2026-11-28
 
