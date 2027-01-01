@@ -84,6 +84,7 @@ window.__ModuleLoader__.load({
 				historyEmpty: "还没有移动记录。",
 				unnamedSession: "未命名会话",
 				wsSection: "工作区体检",
+				pathAlert: "工作区「{title}」的目录无法访问。若已改名或移动，请到 设置 → 会话修复 → 工作区体检，填写新路径并确认搬家。",
 				wsHelp: "「路径失效」表示这个分组登记的文件夹已经在磁盘上被移动、改名或删除——它名下的会话也因此从侧边栏消失。在新路径栏填入文件夹现在的位置并点「搬家」：工作区原地改指向，名下全部会话连同仍留在旧位置的失联散件一起原样搬过去；每一步都先备份、失败自动回滚。中途被打断也不必重来：空闲后用同样的新路径再跑一次，向导只处理剩余部分。",
 				wsBadges: "路径失效",
 				wsMemberLine: "{n} 个会话记账在此",
@@ -293,6 +294,7 @@ window.__ModuleLoader__.load({
 				historyEmpty: "No move history yet.",
 				unnamedSession: "Untitled session",
 				wsSection: "Workspace health",
+				pathAlert: "The folder for “{title}” is unavailable. If you renamed or moved it, enter the new path under Settings → Session Repair → Workspace health and confirm the move.",
 				wsHelp: "\"Missing folder\" means the directory this group points to was moved, renamed or deleted on disk — which is also why its sessions vanished from the sidebar. Type the folder's current location and press \"Move home\": the workspace is re-pointed in place and every session under it — including stranded ones still at the old path — travels over intact. Each step backs up first and rolls back automatically. If the run is ever interrupted, simply run it again with the same new path; the wizard picks up only what remains.",
 				wsBadges: "Missing folder",
 				wsMemberLine: "{n} sessions accounted here",
@@ -2137,6 +2139,32 @@ window.__ModuleLoader__.load({
 				wsCache = { items: res.value.items, at: Date.now() };
 				return wsCache.items;
 			}
+
+			// Check on return from the file manager. A missing path alone cannot identify its replacement.
+			let unavailable = new Set();
+			let auditing = false;
+			async function checkWorkspacePaths() {
+				if (!active || auditing) return;
+				auditing = true;
+				try {
+					const result = await rpcCall("mover.ws.audit");
+					if (!active || !result?.ok || !Array.isArray(result.value?.items)) return;
+					const missing = result.value.items.filter(row => row.path && row.status === "missing-dir");
+					const newlyMissing = missing.filter(row => !unavailable.has(row.path));
+					unavailable = new Set(missing.map(row => row.path));
+					if (newlyMissing.length) {
+						const title = newlyMissing.map(row => row.title || row.path).join(", ");
+						toast(t("pathAlert", { title }), true);
+					}
+				} catch (error) {
+					console.debug("[workspace-mover] workspace path check failed", error);
+				} finally {
+					auditing = false;
+				}
+			}
+			window.addEventListener("focus", checkWorkspacePaths);
+			disposers.push(() => window.removeEventListener("focus", checkWorkspacePaths));
+			void checkWorkspacePaths();
 
 			function clearHints() {
 				for (const el of document.querySelectorAll(".wsm-drop-hint")) el.classList.remove("wsm-drop-hint");
