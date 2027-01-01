@@ -100,7 +100,48 @@ for (const compression of ['none', 'zstd']) {
       assert.deepEqual(readFileSync(join(sessionDir(root, A, 'session-aaa'), name)), bytes);
     });
   }
+
+  test(`v4 ${compression}: workspace-root/change replay follows migration and preserves earlier events`, async () => {
+    apply(ctx);
+    const old = artifactPath(root, A, 'session-aaa');
+    rmSync(old);
+    ctx.sessionPersistence.compression = compression;
+    const src = join(dirname(old), `session.v4.jsonl${compression === 'zstd' ? '.zstd' : ''}`);
+    const events = [
+      { type: 'workspace-root/change', seq: 0, time: 1, data: { cwd: A } },
+      { type: 'workspace-root/change', seq: 1, time: 2, data: { cwd: join(A, 'custom') } }
+    ];
+    const original = encode([{ type: 'session', version: 4, id: 'session-aaa', cwd: A }, ...events]);
+    writeFileSync(src, original);
+    entityA.record.sessionIds.push('session-aaa');
+    const moved = await call('mover.move', { sessionId: 'session-aaa', targetWorkspaceId: 'wid-b' });
+    assert.equal(moved.ok, true, JSON.stringify(moved));
+    const records = decode(readFileSync(artifactPath(root, B, 'session-aaa', compression)));
+    assert.deepEqual(records.slice(1, 3), events, 'historical directory changes stay byte-for-byte');
+    assert.equal(records.at(-1).type, 'workspace-root/change');
+    assert.equal(records.at(-1).seq, 2);
+    assert.equal(records.at(-1).data.cwd, B);
+  });
 }
+
+test('v4 workspace-root/change targeting an execution host is refused before mutation', async () => {
+  apply(ctx);
+  const old = artifactPath(root, A, 'session-aaa');
+  rmSync(old);
+  const src = join(dirname(old), 'session.v4.jsonl.zstd');
+  const original = Buffer.concat([
+    zstdCompressSync(Buffer.from(JSON.stringify({ type: 'session', version: 4, id: 'session-aaa', cwd: A }) + '\n', 'utf8'), OPTS),
+    zstdCompressSync(Buffer.from(JSON.stringify({ type: 'workspace-root/change', seq: 0, time: 1, data: { cwd: A, host: { id: 'remote-1', cwd: '/remote/root' } } }) + '\n', 'utf8'), OPTS)
+  ]);
+  writeFileSync(src, original);
+  entityA.record.sessionIds.push('session-aaa');
+  const res = await call('mover.move', { sessionId: 'session-aaa', targetWorkspaceId: 'wid-b' });
+  assert.equal(res.ok, false, JSON.stringify(res));
+  assert.equal(res.error.code, 'unsupported');
+  assert.match(res.error.message, /execution host/);
+  assert.deepEqual(readFileSync(src), original, 'archive bytes unchanged');
+  assert.deepEqual(entityA.detached, [], 'workspace accounting unchanged');
+});
 
 test('migration snapshots include data drained by flush; flush failure touches no files', async () => {
   apply(ctx);

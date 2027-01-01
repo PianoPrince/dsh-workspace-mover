@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fix workspace repoint on DSH 0.4: writing the legacy `path` field through `entity.mutate` failed with `workspace '<id>' still has its version 2 record` after the record had already been updated. Repoint now updates the default environment with `environments.setResources`, preserves additional environment resources, and updates session caches only after each archive moves. Older hosts keep the existing `entity.mutate` path. Workspace directory reads also resolve from the default environment, fixing preview/move and diagnostics that treated every 0.4 workspace folder as missing, including the lossless-JSON output of `mover_list_sessions`.
+- Follow DSH 0.4's `workspace-root/change` event during session migration and workspace repoint, preserving existing directory-change history. Sessions whose workspace root targets a non-local execution host are refused rather than silently clearing that host selection.
+
 ## [2.4.5] - 2026-11-28
 
 ### Fixed
